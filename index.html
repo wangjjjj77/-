@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>熊大快跑</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: #2c3e50;
+            font-family: 'Microsoft YaHei', sans-serif;
+        }
+        #gameContainer {
+            position: relative;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        canvas {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="800" height="400"></canvas>
+    </div>
+
+    <script>
+        // Canvas 设置
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 游戏配置
+        const CONFIG = {
+            width: 800,
+            height: 400,
+            groundHeight: 60,
+            gravity: 0.6,
+            jumpForce: -13,
+            initialSpeed: 5,
+            maxSpeed: 10,
+            speedIncrement: 0.001
+        };
+
+        // 游戏状态
+        let gameState = {
+            isRunning: false,
+            isGameOver: false,
+            score: 0,
+            speed: CONFIG.initialSpeed,
+            distance: 0,
+            frames: 0
+        };
+
+        // 熊大
+        const bear = {
+            x: 200,
+            y: 0,
+            width: 50,
+            height: 60,
+            vy: 0,
+            isJumping: false,
+            color: '#8B4513'
+        };
+
+        // 光头强
+        const baldQiang = {
+            x: -80,
+            y: 0,
+            width: 60,
+            height: 70,
+            color: '#808080',
+            isVisible: false
+        };
+
+        // 障碍物数组
+        let obstacles = [];
+        // 金币数组
+        let coins = [];
+        // 背景云朵
+        let clouds = [];
+
+        // 初始化
+        function init() {
+            bear.y = CONFIG.height - CONFIG.groundHeight - bear.height;
+            baldQiang.y = CONFIG.height - CONFIG.groundHeight - baldQiang.height;
+
+            // 初始化云朵
+            clouds = [];
+            for (let i = 0; i < 5; i++) {
+                clouds.push({
+                    x: Math.random() * CONFIG.width,
+                    y: 30 + Math.random() * 80,
+                    size: 30 + Math.random() * 30,
+                    speed: 0.5 + Math.random() * 0.5
+                });
+            }
+
+            // 事件监听
+            document.addEventListener('keydown', handleKeyDown);
+            canvas.addEventListener('click', handleClick);
+            canvas.addEventListener('touchstart', handleTouch);
+
+            gameLoop();
+        }
+
+        // 处理键盘输入
+        function handleKeyDown(e) {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                handleInput();
+            }
+        }
+
+        // 处理点击
+        function handleClick() {
+            handleInput();
+        }
+
+        // 处理触摸
+        function handleTouch(e) {
+            e.preventDefault();
+            handleInput();
+        }
+
+        // 处理输入
+        function handleInput() {
+            if (!gameState.isRunning) {
+                if (gameState.isGameOver) {
+                    resetGame();
+                } else {
+                    startGame();
+                }
+            } else {
+                jump();
+            }
+        }
+
+        // 开始游戏
+        function startGame() {
+            gameState.isRunning = true;
+            gameState.isGameOver = false;
+            baldQiang.isVisible = true;
+        }
+
+        // 重置游戏
+        function resetGame() {
+            gameState = {
+                isRunning: true,
+                isGameOver: false,
+                score: 0,
+                speed: CONFIG.initialSpeed,
+                distance: 0,
+                frames: 0
+            };
+            bear.y = CONFIG.height - CONFIG.groundHeight - bear.height;
+            bear.vy = 0;
+            bear.isJumping = false;
+            obstacles = [];
+            coins = [];
+        }
+
+        // 跳跃
+        function jump() {
+            if (!bear.isJumping) {
+                bear.vy = CONFIG.jumpForce;
+                bear.isJumping = true;
+            }
+        }
+
+        // 主游戏循环
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // 更新游戏逻辑
+        function update() {
+            gameState.frames++;
+
+            // 更新速度
+            if (gameState.isRunning && !gameState.isGameOver) {
+                gameState.speed = Math.min(CONFIG.maxSpeed, CONFIG.initialSpeed + gameState.distance * CONFIG.speedIncrement);
+                gameState.distance += gameState.speed;
+                gameState.score = Math.floor(gameState.distance / 10);
+            }
+
+            // 更新云朵
+            clouds.forEach(cloud => {
+                cloud.x -= cloud.speed;
+                if (cloud.x + cloud.size < 0) {
+                    cloud.x = CONFIG.width + cloud.size;
+                    cloud.y = 30 + Math.random() * 80;
+                }
+            });
+
+            // 更新熊大
+            if (bear.isJumping) {
+                bear.vy += CONFIG.gravity;
+                bear.y += bear.vy;
+
+                // 地面碰撞检测
+                const groundY = CONFIG.height - CONFIG.groundHeight - bear.height;
+                if (bear.y >= groundY) {
+                    bear.y = groundY;
+                    bear.vy = 0;
+                    bear.isJumping = false;
+                }
+            }
+
+            // 更新光头强
+            if (baldQiang.isVisible) {
+                const targetX = -80;
+                baldQiang.x += (targetX - baldQiang.x) * 0.02;
+            }
+
+            // 生成障碍物
+            if (gameState.isRunning && !gameState.isGameOver) {
+                if (gameState.frames % Math.floor(120 - gameState.speed * 5) === 0) {
+                    if (Math.random() < 0.7) {
+                        obstacles.push({
+                            x: CONFIG.width,
+                            y: CONFIG.height - CONFIG.groundHeight - 40 - Math.random() * 30,
+                            width: 30 + Math.random() * 20,
+                            height: 40 + Math.random() * 30
+                        });
+                    }
+                }
+
+                // 生成金币
+                if (gameState.frames % 80 === 0) {
+                    if (Math.random() < 0.5) {
+                        coins.push({
+                            x: CONFIG.width,
+                            y: CONFIG.height - CONFIG.groundHeight - 100 - Math.random() * 80,
+                            radius: 15,
+                            collected: false
+                        });
+                    }
+                }
+            }
+
+            // 更新障碍物
+            obstacles.forEach((obs, index) => {
+                obs.x -= gameState.speed;
+                if (obs.x + obs.width < 0) {
+                    obstacles.splice(index, 1);
+                }
+
+                // 碰撞检测
+                if (checkCollision(bear, obs)) {
+                    gameOver();
+                }
+            });
+
+            // 更新金币
+            coins.forEach((coin, index) => {
+                coin.x -= gameState.speed;
+                if (coin.x + coin.radius < 0) {
+                    coins.splice(index, 1);
+                }
+
+                // 收集金币
+                if (!coin.collected && checkCoinCollision(bear, coin)) {
+                    coin.collected = true;
+                    gameState.score += 10;
+                    coins.splice(index, 1);
+                }
+            });
+        }
+
+        // 碰撞检测（矩形）
+        function checkCollision(bear, obs) {
+            return bear.x < obs.x + obs.width &&
+                   bear.x + bear.width > obs.x &&
+                   bear.y < obs.y + obs.height &&
+                   bear.y + bear.height > obs.y;
+        }
+
+        // 金币碰撞检测（圆形）
+        function checkCoinCollision(bear, coin) {
+            const bearCenterX = bear.x + bear.width / 2;
+            const bearCenterY = bear.y + bear.height / 2;
+            const dx = bearCenterX - coin.x;
+            const dy = bearCenterY - coin.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            return distance < coin.radius + bear.width / 2;
+        }
+
+        // 游戏结束
+        function gameOver() {
+            gameState.isGameOver = true;
+            gameState.isRunning = false;
+        }
+
+        // 绘制画面
+        function draw() {
+            // 绘制天空
+            ctx.fillStyle = '#87CEEB';
+            ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+
+            // 绘制云朵
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            clouds.forEach(cloud => {
+                drawCloud(cloud.x, cloud.y, cloud.size);
+            });
+
+            // 绘制地面
+            ctx.fillStyle = '#228B22';
+            ctx.fillRect(0, CONFIG.height - CONFIG.groundHeight, CONFIG.width, 20);
+            ctx.fillStyle = '#8B4513';
+            ctx.fillRect(0, CONFIG.height - CONFIG.groundHeight + 20, CONFIG.width, CONFIG.groundHeight - 20);
+
+            // 绘制草地纹理
+            ctx.fillStyle = '#2E8B57';
+            for (let i = 0; i < CONFIG.width; i += 30) {
+                const offset = (gameState.distance * 0.5) % 30;
+                ctx.beginPath();
+                ctx.moveTo(i - offset, CONFIG.height - CONFIG.groundHeight);
+                ctx.lineTo(i + 10 - offset, CONFIG.height - CONFIG.groundHeight - 10);
+                ctx.lineTo(i + 20 - offset, CONFIG.height - CONFIG.groundHeight);
+                ctx.fill();
+            }
+
+            // 绘制金币
+            coins.forEach(coin => {
+                if (!coin.collected) {
+                    drawCoin(coin.x, coin.y, coin.radius);
+                }
+            });
+
+            // 绘制障碍物
+            obstacles.forEach(obs => {
+                drawObstacle(obs);
+            });
+
+            // 绘制熊大
+            drawBear(bear.x, bear.y, bear.width, bear.height);
+
+            // 绘制光头强
+            if (baldQiang.isVisible) {
+                drawBaldQiang(baldQiang.x, baldQiang.y, baldQiang.width, baldQiang.height);
+            }
+
+            // 绘制UI
+            drawUI();
+        }
+
+        // 绘制云朵
+        function drawCloud(x, y, size) {
+            ctx.beginPath();
+            ctx.arc(x, y, size * 0.5, 0, Math.PI * 2);
+            ctx.arc(x + size * 0.4, y - size * 0.1, size * 0.4, 0, Math.PI * 2);
+            ctx.arc(x + size * 0.8, y, size * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        // 绘制熊大
+        function drawBear(x, y, width, height) {
+            ctx.save();
+            ctx.translate(x, y);
+
+            // 身体（椭圆形）
+            ctx.fillStyle = '#8B4513';
+            ctx.beginPath();
+            ctx.ellipse(width / 2, height / 2 + 5, width / 2, height / 2 - 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 耳朵
+            ctx.beginPath();
+            ctx.arc(width * 0.2, height * 0.15, 10, 0, Math.PI * 2);
+            ctx.arc(width * 0.8, height * 0.15, 10, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 脸部
+            ctx.fillStyle = '#A0522D';
+            ctx.beginPath();
+            ctx.ellipse(width / 2, height / 2 + 8, width / 2.5, height / 2.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 眼睛
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(width * 0.35, height * 0.35, 4, 0, Math.PI * 2);
+            ctx.arc(width * 0.65, height * 0.35, 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 鼻子
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.ellipse(width / 2, height * 0.5, 5, 4, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 嘴巴
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(width / 2, height * 0.55);
+            ctx.quadraticCurveTo(width / 2 + 5, height * 0.65, width / 2 + 8, height * 0.58);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        // 绘制光头强
+        function drawBaldQiang(x, y, width, height) {
+            ctx.save();
+            ctx.translate(x, y);
+
+            // 身体
+            ctx.fillStyle = '#808080';
+            ctx.fillRect(width * 0.1, height * 0.3, width * 0.8, height * 0.7);
+
+            // 头
+            ctx.beginPath();
+            ctx.arc(width / 2, height * 0.2, width * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 光头
+            ctx.fillStyle = '#D2B48C';
+            ctx.beginPath();
+            ctx.arc(width / 2, height * 0.15, width * 0.35, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 眼睛
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(width * 0.4, height * 0.18, 3, 0, Math.PI * 2);
+            ctx.arc(width * 0.6, height * 0.18, 3, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 鼻子
+            ctx.fillStyle = '#D2B48C';
+            ctx.beginPath();
+            ctx.arc(width / 2, height * 0.28, 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 腿
+            ctx.fillStyle = '#808080';
+            ctx.fillRect(width * 0.15, height * 0.85, width * 0.25, height * 0.15);
+            ctx.fillRect(width * 0.6, height * 0.85, width * 0.25, height * 0.15);
+
+            ctx.restore();
+        }
+
+        // 绘制障碍物（树干）
+        function drawObstacle(obs) {
+            ctx.save();
+
+            // 树干主体
+            ctx.fillStyle = '#654321';
+            ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+
+            // 树皮纹理
+            ctx.fillStyle = '#4A3520';
+            for (let i = 0; i < obs.height; i += 15) {
+                ctx.fillRect(obs.x + 2, obs.y + i, obs.width - 4, 3);
+            }
+
+            // 年轮
+            ctx.strokeStyle = '#3D2817';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(obs.x + obs.width / 2, obs.y + obs.height - 10, 8, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        // 绘制金币
+        function drawCoin(x, y, radius) {
+            ctx.save();
+
+            // 金币主体
+            ctx.fillStyle = '#FFD700';
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 金币边框
+            ctx.strokeStyle = '#DAA520';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // 金币闪光
+            ctx.fillStyle = '#FFF8DC';
+            ctx.beginPath();
+            ctx.arc(x - 3, y - 3, radius * 0.3, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 金币符号
+            ctx.fillStyle = '#DAA520';
+            ctx.font = 'bold 16px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('¥', x, y);
+
+            ctx.restore();
+        }
+
+        // 绘制UI
+        function drawUI() {
+            // 分数
+            ctx.fillStyle = '#FFF';
+            ctx.font = 'bold 24px Microsoft YaHei';
+            ctx.textAlign = 'left';
+            ctx.shadowColor = '#000';
+            ctx.shadowBlur = 4;
+            ctx.shadowOffsetX = 2;
+            ctx.shadowOffsetY = 2;
+            ctx.fillText('分数: ' + gameState.score, 20, 40);
+
+            // 速度
+            ctx.font = '16px Microsoft YaHei';
+            ctx.fillText('速度: ' + gameState.speed.toFixed(1), 20, 65);
+
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 0;
+
+            // 开始界面
+            if (!gameState.isRunning && !gameState.isGameOver) {
+                drawOverlay('熊大快跑', '点击或按空格键开始游戏', '#87CEEB');
+            }
+
+            // 游戏结束界面
+            if (gameState.isGameOver) {
+                drawOverlay('游戏结束', '最终得分: ' + gameState.score + '\n点击或按空格键重新开始', '#c0392b');
+            }
+        }
+
+        // 绘制覆盖层
+        function drawOverlay(title, subtitle, bgColor) {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            ctx.fillRect(0, 0, CONFIG.width, CONFIG.height);
+
+            // 标题
+            ctx.fillStyle = '#FFD700';
+            ctx.font = 'bold 48px Microsoft YaHei';
+            ctx.textAlign = 'center';
+            ctx.shadowColor = '#000';
+            ctx.shadowBlur = 10;
+            ctx.fillText(title, CONFIG.width / 2, CONFIG.height / 2 - 30);
+
+            // 副标题
+            ctx.fillStyle = '#FFF';
+            ctx.font = '20px Microsoft YaHei';
+            const lines = subtitle.split('\n');
+            lines.forEach((line, index) => {
+                ctx.fillText(line, CONFIG.width / 2, CONFIG.height / 2 + 20 + index * 30);
+            });
+
+            ctx.shadowBlur = 0;
+        }
+
+        // 启动游戏
+        init();
+    </script>
+</body>
+</html>
